@@ -2,8 +2,7 @@ This is the public `~/.config` dotfiles repo (tmux, nvim, zsh, Alacritty, cctask
 
 Do the work yourself. Spawn a subagent only when I ask for one or a skill does (`/dotfiles-review`).
 
-Reply in Russian. Do not translate code, paths, branches, or commands.
-Be direct. Prefer the smallest change. Do not commit or push unless I explicitly ask.
+Be direct. Prefer the smallest change.
 
 ## Secrets
 
@@ -30,10 +29,4 @@ End with `git status` and a short `git diff` summary. If a check fails, fix it b
 
 ## Git
 
-Stage only files for this change. No `git add -A`.
-One-line commit subject, no trailing period, no Jira keys, no Claude trailers.
-Never push, rebase, merge, or force-push unless I ask.
-
-## Code
-
-Simplest version. Comments only when they say what a block does, one short sentence, no ticket keys.
+Never rebase unless I ask.
