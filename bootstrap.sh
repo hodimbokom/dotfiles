@@ -104,15 +104,7 @@ else
   echo "skip   obsidian appearance/community-plugins (no obsidian/vault-path.local)"
 fi
 
-for script in "$repo/bin/cctask" "$repo/bin/tmux-pane" "$repo/bin/tmux-status" "$repo/bin/tmux-status-watch" "$repo/bin/tmux-resurrect-fix" "$repo/bin/claude-statusline"; do
-  if [ -f "$script" ] && [ ! -x "$script" ]; then
-    chmod +x "$script"
-    echo "chmod  bin/$(basename "$script")"
-  fi
-done
-
 if [ -d "$repo/githooks" ] && git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
-  chmod +x "$repo/githooks/pre-commit" 2>/dev/null || true
   if [ "$(git -C "$repo" config --local --get core.hooksPath || true)" != "githooks" ]; then
     git -C "$repo" config --local core.hooksPath githooks
     echo "hooks  core.hooksPath -> githooks"
