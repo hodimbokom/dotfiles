@@ -36,3 +36,5 @@ obsidian/vault-path.local
 *.sqlite
 *.sqlite3
 *.db
+
+githooks/deny.local

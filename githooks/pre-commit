@@ -58,6 +58,14 @@ EOF
 pem='-----BEGIN'
 scan "private key" "$pem [A-Z ]*PRIVATE KEY|$pem PGP PRIVATE KEY" "$added" || failed=1
 
+deny="$(git rev-parse --show-toplevel)/githooks/deny.local"
+if [ -f "$deny" ]; then
+  while IFS= read -r regex; do
+    [ -n "$regex" ] && [[ "$regex" != \#* ]] || continue
+    scan "local deny" "$regex" "$added" || failed=1
+  done < "$deny"
+fi
+
 if [ "$failed" -ne 0 ]; then
   cat >&2 <<'EOF'
 
