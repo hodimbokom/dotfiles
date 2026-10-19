@@ -43,7 +43,7 @@ return {
         { "BufNewFile", "BufRead" },
         {
           group = group,
-          pattern = "*.conf",
+          pattern = "*/tmux/*.conf",
           callback = function()
             vim.bo.filetype = "tmux"
           end,

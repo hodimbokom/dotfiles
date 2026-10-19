@@ -9,16 +9,12 @@ return {
         build = 'make',
       },
     },
-    opts = {
-      extensions_list = { 'fzf' },
-    },
     config = function()
       require('telescope').setup({
         defaults = {
           dynamic_preview_title = true,
           results_title = false,
           path_display = { 'truncate' },
-          file_ignore_patters = { 'node_modules', '.git/' },
           layout_strategy = 'vertical',
           layout_config = {
             vertical = {
