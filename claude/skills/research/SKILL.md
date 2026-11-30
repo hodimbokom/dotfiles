@@ -13,6 +13,9 @@ known, and the current worktree path. Wait for its result.
 Present what it found: acceptance criteria, scope, risks, and anything relevant from Jira, Figma,
 the notes vault, or the codebase, with where each fact came from.
 
+Pass risks through exactly as the researcher returned them. If it returned none, write `Risks: none`.
+Do not add risks of your own and do not fill an empty section.
+
 Stop here. Do not compose an implementation plan — that is the `plan` skill, run separately after
 this.
 

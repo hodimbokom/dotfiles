@@ -20,7 +20,14 @@ can act on. You never touch source files.
 
 Return:
 
-- The acceptance criteria, the scope, and the real risks you found.
+- The acceptance criteria and the scope. When the ticket is silent but the code, the design system,
+  or an existing pattern answers it, write the assumption as one line under scope. Do not ask about
+  it and do not list it as a risk.
+- Risks. A risk is a concrete way this change breaks something, with the file or behaviour and the
+  evidence you found (other callers of a shared component, an API contract, a missing design). It
+  must change what the implementer does. Generic items (regressions, browser or device support,
+  performance, accessibility, "needs tests") are not risks unless you found specific evidence. No
+  evidence means `Risks: none`. That is a normal answer, never pad the section.
 - Anything relevant you found in Jira, Figma, the notes vault, or the codebase — cite where each
   fact came from.
 
