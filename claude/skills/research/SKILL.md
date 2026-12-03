@@ -19,5 +19,13 @@ Do not add risks of your own and do not fill an empty section.
 Stop here. Do not compose an implementation plan — that is the `plan` skill, run separately after
 this.
 
-If the researcher reports a blocker (no Jira access, ambiguous requirements, a missing design), say
-so and ask. Do not guess and proceed.
+Check each blocker the researcher reports. Keep it as a blocker only when implementation cannot
+start without the answer, or a wrong guess would be costly to undo. Move the rest to assumptions with
+the default you would take. Ask me only about the blockers that remain.
+
+If the task is unclear, interview me. Unclear means two or more real blockers remain, or you cannot
+write the acceptance criteria. Ask one question at a time, each with the default you would take. Stop
+when you could write the spec. Then write `.claude/spec.md` in the worktree: goal, acceptance
+criteria, scope, assumptions, and the decisions from the interview. That path is gitignored in the
+repo and goes away with the worktree on `cctask done`. For a clear task skip the interview and write
+no spec.

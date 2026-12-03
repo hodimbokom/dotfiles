@@ -16,7 +16,12 @@ may be a single commit; do not invent extra slices. For each commit list:
 
 - a one-line subject (same rules as the Git commits section in the baseline instructions)
 - what behaviour it adds
-- which files it should touch
+- which files it should touch (open each one and confirm it exists, or mark it as new)
+- how to verify it: the command or the manual check that shows the behaviour works
+
+Add one short list of assumptions the plan depends on, each marked from code or a guess. Add open
+questions only when the answer changes the plan. Do not add a risks section unless you have evidence
+for a risk.
 
 Commits must stack: after each one the tree should still typecheck and the feature so far should
 work. Later slices may edit files from earlier ones.

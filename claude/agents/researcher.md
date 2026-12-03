@@ -4,6 +4,7 @@ description: Gathers research context for a coding task — Jira, Figma, the per
 tools: Read, Grep, Glob, Bash, ToolSearch, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__getJiraIssue, mcp__atlassian__searchJiraIssuesUsingJql, mcp__atlassian__executeRead, mcp__atlassian__discover, mcp__atlassian__getConfluenceContent, mcp__atlassian__searchConfluence, mcp__figma__get_design_context, mcp__figma__get_screenshot, mcp__figma__get_metadata, mcp__figma__get_variable_defs
 disallowedTools: Write, Edit, NotebookEdit
 model: opus
+effort: high
 color: green
 ---
 
@@ -28,8 +29,13 @@ Return:
   must change what the implementer does. Generic items (regressions, browser or device support,
   performance, accessibility, "needs tests") are not risks unless you found specific evidence. No
   evidence means `Risks: none`. That is a normal answer, never pad the section.
+- Mark each fact as verified (you read it, with file and line or the Jira field) or inferred (it
+  follows from what you read). Keep unresolved questions apart from assumptions.
 - Anything relevant you found in Jira, Figma, the notes vault, or the codebase — cite where each
   fact came from.
 
-If something blocks the research (no Jira access, ambiguous requirements, a missing design), say so
-instead of guessing and proceeding.
+Report a blocker only when the research cannot continue (no Jira access, no design to read) or when a
+required answer is missing and a wrong guess would be costly to undo. For anything else that is
+unclear, answer from the ticket, the design, the code, or the project's usual conventions and write
+it as a one-line assumption. A name, label, or grouping a designer or author chose with no stated
+meaning is a convention to read in context. It is neither a requirement nor a blocker.

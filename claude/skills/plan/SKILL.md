@@ -9,7 +9,7 @@ Requires research findings already in this conversation (run the `research` skil
 not there yet).
 
 Call `EnterPlanMode`. Once in plan mode, dispatch to the `planner` subagent via Task, passing the
-research findings as its brief. Wait for its result: a plan split into local commits.
+research findings as its brief, plus `.claude/spec.md` from the worktree if it exists. Wait for its result: a plan split into local commits.
 
 Plan mode specifies a plan file to write to — write the plan there, then call `ExitPlanMode` to
 request approval. Do not edit any source file before it is approved.

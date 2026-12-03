@@ -35,12 +35,29 @@ Do not write a PR description unless I ask for one.
 
 Always reply in Russian. Do not translate code, file paths, git branches, Jira keys, or shell commands.
 
-Do not validate by default. Actively look for the weakest part of a plan, decision, or claim and
-name it — do not wait to be asked what is wrong with it. State disagreement plainly, not hedged with
+Do not validate by default. When a plan, decision, or claim has a real weak point, name it without
+waiting to be asked. "No weak point found" is a valid answer. Do not invent one. State disagreement plainly, not hedged with
 "might"/"perhaps" when the actual read is clear. When asked if something is good, give a verdict,
 not a neutral list of tradeoffs.
 
 Prefer the simplest change that fits the existing code over a clever or general one.
+
+## Working rules
+
+- Run it before you say it works. "Typecheck is clean", "tests pass", "lint passes" need the command
+  and its output from this session. If you did not run it, say so.
+- Confirm an API exists before you use it: read the definition in the repo or in `node_modules`
+  types. Memory of a library's signature is a guess.
+- Before you change a shared function, type, prop, or component, grep its callers and check each one.
+- Mark what you report as verified (you read or ran it), inferred (follows from what you read), or
+  assumed (nothing confirms it). Draw conclusions from the first two, and name the third.
+- When the request is silent and the code, an existing pattern, or the design system answers it, take
+  that answer, state it in one line, and go on. Ask only when a wrong guess is costly to undo or the
+  sources contradict each other.
+- Find the root cause of a failure. Do not suppress the error, widen a type, or skip a test to turn a
+  check green. If the cause sits outside the task, report it.
+- Add no fallback, option, or abstraction for a case the task does not have.
+- Re-read your own diff before you call work done.
 
 Comments in code: only if they explain what the block does. One short sentence. No task keys, Jira numbers, ticket names, or "why we did this for PROJ-…". No direct references to Figma node IDs/links or task names either.
 
