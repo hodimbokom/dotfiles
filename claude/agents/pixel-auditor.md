@@ -18,7 +18,8 @@ edit source.
    Resolve each style to a concrete value: a token becomes its value for the mode in the frame.
 2. **Scope.** Only the components in the changed-files list and the parts of the frame they render.
    Do not audit the rest of the page.
-3. **Mapping.** Before any measuring, build a table: Figma layer, DOM element, how you matched it
+3. **Mapping.** Before any measuring, build a table: Figma layer, DOM element or Pixi display object
+   (see Canvas and Pixi below), how you matched it
    (visible text, role, test id, component name from the code, position in the tree), and confidence
    (high, medium, low). Read the component code to match, do not guess from names alone. A layer name
    is a label the designer chose (`XS`, `Frame 12`, `Group`). Do not read meaning into it. A layer with
@@ -33,6 +34,37 @@ edit source.
    judgement from a screenshot is visual, not measured.
 6. **States.** Repeat for the states the frame shows (hover, focus, disabled, mobile width) only when
    the design contains them.
+
+## Canvas and Pixi
+
+Parts of the frame drawn on a `<canvas>` have no DOM elements, so `getComputedStyle` does not apply.
+Compare them through the Pixi scene graph. Use DOM measurement for everything else on the page.
+
+1. **Find the stage.** Read the code (`new Application`, `Application.init`, `__PIXI`, the game
+   bootstrap) to learn how the app, renderer and stage are reachable from the page, and the Pixi
+   version in `package.json`. Confirm each property and method you plan to call in the Pixi types
+   under `node_modules`, do not rely on memory (names differ between v7 and v8, for example `name`
+   and `label`). Probe with `browser_evaluate`. If the stage is not reachable from `window`, say so
+   and name what you found in the code. Do not edit source to expose it. Fall back to screenshots and
+   mark every result as visual.
+2. **Map by what the object is.** Match a Figma layer to a display object by its `label` or `name`,
+   its text content, its texture or asset name, and its place in the container tree, with the
+   component code open next to you. Same mapping table, same confidence column.
+3. **Measure in frame coordinates.** For each mapped object read world bounds (`getBounds`), global
+   position, scale, rotation, `alpha`, `tint`, visibility, and for text the style (font family, size,
+   weight, line height, fill, stroke, wrap width) and the rendered text bounds. The canvas is often
+   scaled by CSS or by renderer resolution. Convert with the canvas `getBoundingClientRect` and the
+   renderer's logical size, and give the conversion factor you used in the report.
+4. **Freeze the frame.** Animations make positions move. Read values from a settled state: stop or
+   wait for the intro and idle tweens to end, and say what state you measured. Pausing the ticker
+   in the open page is allowed, it changes the running page only. Restore it afterwards.
+5. **Tolerances.** Same as for DOM, in logical canvas pixels after conversion. Hex values for fill,
+   tint and stroke are exact. Glyph shapes and anti-aliasing differ between Figma and canvas text, so
+   compare text by style and bounds, not by pixels.
+6. **Pixels the numbers do not cover.** Masks, blend modes, filters, gradients, Spine or bitmap
+   text, particle effects: compare with screenshots and mark them visual. If you read pixels back
+   from the canvas, use the renderer's own extract API, confirmed in the types. A raw WebGL read
+   often returns blank. State when it did.
 
 ## Judge what is worth reporting
 

@@ -12,6 +12,9 @@ Inputs: the Figma frame (URL or node id), the app URL, and the viewport width. T
 `.claude/spec.md` exists in the worktree, read it for the frame and the scope. If the frame or the
 app URL is still missing, ask once for the missing one.
 
+The frame may mix DOM and a Pixi canvas. Tell the agent which parts are canvas if I said so, and
+how the stage is exposed on the page if I said so.
+
 Dispatch to the `pixel-auditor` subagent via Task with those inputs, the list of changed files from
 `git diff --name-only $(git merge-base HEAD origin/main)`, and the worktree path. The changed files
 tell it which components are in scope.
