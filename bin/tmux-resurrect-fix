@@ -118,6 +118,11 @@ drop_unnamed() {
   tmux kill-session -t '=0' 2>/dev/null || true
 }
 
+retag_all() {
+  tmux list-windows -a -F '#{window_id}' 2>/dev/null \
+    | while read -r wid; do tag_window "$wid"; done
+}
+
 restore() {
   tmux list-windows -a -F '#{session_name} #{window_id}' 2>/dev/null \
     | while read -r sess wid; do
@@ -127,6 +132,8 @@ restore() {
   unpark
   drop_unnamed
   unzoom
+  # Restored processes start after this hook runs, so retag once they are up.
+  ( sleep 15; retag_all ) >/dev/null 2>&1 &
 }
 
 case "${1:-restore}" in
