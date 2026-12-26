@@ -1,64 +1,71 @@
-⸜(｡˃ ᵕ ˂ )⸝♡
+# Dotfiles
 
-macOS on Apple Silicon only.
+macOS on Apple Silicon. The checkout lives at `~/.config`. The terminal, shell, editor, Git and tmux work without an AI client.
 
-## Install
+## Installation
 
-```sh
-xcode-select --install   # wait for install dialog to finish
-git clone https://github.com/hodimbokom/dotfiles.git ~/.config && ~/.config/bootstrap.sh
-```
-
-Then:
+Install Xcode Command Line Tools and Homebrew for Apple Silicon. Install Alacritty separately from a source you trust. On a new machine with no existing `~/.config` directory, clone the repository there. On an existing machine, inspect the checkout and keep a backup before updating it.
 
 ```sh
+cd ~/.config
+./bootstrap.sh --dry-run
+./bootstrap.sh
 exec zsh -l
-claude                          # log in once, then quit
-~/.config/claude/mcp-setup.sh
-gh auth login
 ```
 
-Alacritty goes by hand: Homebrew disabled its cask. Download latest dmg from <https://github.com/alacritty/alacritty/releases>, drag to Applications, then:
+The default bootstrap checks the Brewfile, installs missing dependencies, sets a Node LTS default if fnm has none, installs missing tmux plugins and configures the local Git hook for this repository. Homebrew may update dependencies required for an install. Existing tools need Neovim 0.12+ and tree-sitter-cli 0.26.1+.
+
+The bootstrap creates `~/.zshenv` only if absent. If it finds an incompatible startup file, merge these lines into that file after reviewing your local settings.
+
+```zsh
+export ZDOTDIR="$HOME/.config/zsh"
+. "$ZDOTDIR/.zshenv"
+```
+
+Zsh then loads the repository's login and interactive files. Keep machine-specific settings in `zsh/.zshrc.local` and `zsh/aliases.local`. Keep Git identity and credentials outside this public repository. Git reads `git/config` alongside `~/.gitconfig`.
+
+The bootstrap checks all selected module destinations before making changes. It backs up the Git configuration under `~/.local/state/dotfiles` (or `$XDG_STATE_HOME/dotfiles`) before setting the repo-local hooks path. Rerun it with the same options to complete setup or verify the existing links.
+
+## Optional modules
+
+Flags can be combined. A plain rerun leaves previously enabled modules in place.
+
+| Flag | Effect |
+| --- | --- |
+| `--claude` | Installs Claude Code if absent, connects settings, agents, skills, and enables shell and tmux integration. |
+| `--obsidian` | Links appearance, plugin settings and snippets into an existing vault. Put its absolute path in `obsidian/vault-path.local` first. |
+| `--dry-run` | Reports planned configuration and installation steps without applying them. |
+
+Claude-specific commands live in `claude/bin`. Enabling Claude creates the ignored links `zsh/agent.local.zsh` and `tmux/agent.local.conf`. The Claude module provides `cctask` and Claude session resumption. `cctask dots` forwards to `dots claude`. To copy a local file such as `.env` when starting a worktree, list its relative path in the project's `.worktreeinclude` and make sure Git ignores it in the worktree. Run `claude/mcp-setup.sh` separately after Claude login if you use those integrations. Local instructions belong in `CLAUDE.local.md`.
+
+## Using the terminal
+
+Run `dots` or `dots codex` to open the `dotfiles` session in `~/.config` with Neovim, a shell and Codex. Use `dots claude` for Claude Code or `dots none` for just Neovim and a shell. Each mode reuses its own window. The selected CLI must be on PATH. No bootstrap module is required.
+
+Start tmux and run `tmux-layout` to open a new window with Neovim above a shell. A module can pass an empty window ID, its working directory, and an optional agent command to the same layout helper. The optional agent occupies the right half. Agent hooks call `tmux-agent-state` with `idle`, `running`, `wait`, `done`, or `end`.
+
+The tmux prefix is **Ctrl+a**. Use the following keys after the prefix.
+
+| Key | Action |
+| --- | --- |
+| `h j k l` | Select a pane |
+| `Ctrl+h/j/k/l` | Resize a pane |
+| `t`, `a`, `C` | Toggle the shell, editor or existing agent pane |
+| `c`, `s` | New window or session chooser |
+| `g`, `B` | Lazygit or btop |
+| `r`, `o`, `e` | Reload tmux config, open the pane directory, or close other panes |
+| `Ctrl+s`, `Ctrl+r` | Save or restore via tmux-resurrect |
+
+The status watcher compiles on first tmux start. Resurrect saves the layout, pane roles and hidden-pane assignments. Continuum restores the last snapshot on startup and starts Codex again when it was running in the snapshot. For snapshots that predate window assignments, hidden panes with ambiguous owners are still available in the `_panes_hidden` or `_cctask_hidden` session.
+
+To opt in to storing terminal scrollback, add `set -g @resurrect-capture-pane-contents on` to the ignored `tmux/resurrect.local.conf` and keep snapshots private. Earlier snapshots may still contain scrollback.
+
+Neovim uses `lazy-lock.json`. Use `:Lazy restore` to align an existing plugin installation. Treesitter installs parsers and Mason manages language servers. The Brewfile provides StyLua and Prettier. Local project formatters can still take precedence.
+
+## Checks
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/Alacritty.app
+brew bundle check --no-upgrade --file="$HOME/.config/Brewfile"
+~/.config/bootstrap.sh --dry-run
+git -C ~/.config diff --check
 ```
-
-Put your git name and email in `~/.gitconfig`. Everything else for git, delta, bat, ripgrep and fd is read from `~/.config`.
-
-## What bootstrap.sh does
-
-Safe to rerun. Steps in order:
-
-1. Installs Homebrew if missing, then runs `brew bundle --no-upgrade` on `Brewfile`.
-2. Adds `ZDOTDIR` and a line sourcing `zsh/.zshenv` (brew shellenv, cargo) to `~/.zshenv` if `ZDOTDIR` is not there yet. This makes zsh read `.zshrc` from `~/.config/zsh`.
-3. Installs Node LTS through fnm and sets it as default.
-4. Installs Claude Code if `claude` is missing.
-5. Clones tmux-resurrect and tmux-continuum into `tmux/plugins`.
-6. Links Claude settings, agents and skills into `~/.claude`, writes `~/.claude/CLAUDE.md` with an import of `claude/baseline.md`, sets `core.hooksPath` to `githooks`. Replaced files go to `~/.local/state/dotfiles/backup-<timestamp>/`.
-7. Links Obsidian config if `obsidian/vault-path.local` exists.
-
-## What Brewfile installs
-
-`brew bundle` reads `Brewfile` and installs everything listed that is missing. Installed packages are skipped and not upgraded (`--no-upgrade`), so rerun is cheap. Nothing gets removed.
-
-| Group | Packages | Used for |
-|---|---|---|
-| shell | starship, zsh-syntax-highlighting, zsh-autosuggestions, fnm, zoxide | prompt, highlighting and suggestions, Node versions, `z` jumps. `.zshrc` loads all of them on every start. |
-| search and files | ripgrep, fd, fzf, bat, eza, jq, btop | search, fuzzy finder with file preview, `ls` and `cat` replacements, JSON, system monitor |
-| git | git, gh, lazygit, git-delta | git itself, GitHub CLI, TUI, diff pager (lazygit uses `delta`) |
-| tmux | tmux, reattach-to-user-namespace | multiplexer, macOS clipboard inside tmux |
-| nvim | neovim, tree-sitter-cli, stylua, prettier | editor, parser builds, formatters. Without stylua and prettier format on save is off. |
-| font | font-jetbrains-mono-nerd-font | JetBrainsMono Nerd Font for Alacritty and prompt icons |
-
-zsh is system-provided. Alacritty and Rust are not in `Brewfile`: Alacritty is installed by hand (above), cargo is picked up from `~/.cargo/env` if you have it. pnpm, yarn or bun only if a project lockfile needs them.
-
-nvim needs neovim >= 0.12 and tree-sitter-cli >= 0.26.1. Plugins, parsers and LSP servers install on first launch, about a minute.
-
-## First run
-
-Start `tmux`, or `cctask dots` (anywhere), or `cctask main` (in a git repo). First tmux start compiles `bin/tmux-status-watch` with clang.
-
-## Local files
-
-Gitignored, per machine: `zsh/.zshrc.local`, `zsh/aliases.local`, `CLAUDE.local.md`, `obsidian/vault-path.local` (one line with vault path, enables Obsidian linking in `bootstrap.sh`).
