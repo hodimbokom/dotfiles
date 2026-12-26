@@ -31,7 +31,8 @@ return {
       })
 
       require('fidget').setup()
-      require('mason').setup()
+      -- Prefer the Brewfile formatters over older Mason installations.
+      require('mason').setup({ PATH = 'append' })
 
       local function find_tsserver(root)
         local function at(dir)

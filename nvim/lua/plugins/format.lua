@@ -3,7 +3,7 @@ return {
 	event = { 'BufReadPre', 'BufNewFile' },
 	config = function()
 		local conform = require('conform')
-		local on_save = { lsp_fallback = true, async = false, timeout_ms = 500 }
+		local on_save = { lsp_fallback = true, async = false, timeout_ms = 2000 }
 
 		conform.setup({
 			formatters_by_ft = {
