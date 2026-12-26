@@ -1,5 +1,5 @@
 
-# personal CLI scripts (this repo) and tools installed into ~/.local/bin (e.g. claude)
+# personal CLI scripts (this repo) and tools installed into ~/.local/bin
 typeset -U path
 path=($HOME/.config/bin $HOME/.local/bin /opt/homebrew/bin /opt/homebrew/sbin $path)
 

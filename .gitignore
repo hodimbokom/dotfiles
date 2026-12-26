@@ -38,3 +38,11 @@ obsidian/vault-path.local
 *.db
 
 githooks/deny.local
+
+# Machine-local module links and shell caches
+tmux/agent.local.conf
+tmux/resurrect.local.conf
+tmux/resurrect/
+zsh/agent.local.zsh
+zsh/.zcompdump.*
+.nvimlog
