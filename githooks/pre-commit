@@ -7,12 +7,10 @@ added="$(git diff --cached --unified=0 --no-color -- . \
 names="$(git diff --cached --name-only --diff-filter=ACMR -- . || true)"
 
 scan() {
-  local label="$1" regex="$2" haystack="$3" hit
+  local label="$1" regex="$2" haystack="$3"
   [ -n "$haystack" ] || return 0
-  hit="$(printf '%s\n' "$haystack" | grep -nEi -e "$regex" || true)"
-  [ -n "$hit" ] || return 0
+  grep -Ei -e "$regex" <<< "$haystack" >/dev/null || return 0
   echo "  [$label]"
-  printf '%s\n' "$hit" | sed 's/^/      /'
   return 1
 }
 
