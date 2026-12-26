@@ -53,7 +53,6 @@ alias work='$HOME/Documents/work'
 alias tmuxk='tmux kill-session -t'
 alias tmuxa='tmux attach -t'
 alias tmuxl='tmux list-sessions'
-alias dots='cctask dots'
 
 alias cat='bat --style=plain'
 alias l='eza -alg --git --icons --group-directories-first --time-style=long-iso'
@@ -77,6 +76,7 @@ source ${HOMEBREW_PREFIX:-/opt/homebrew}/opt/fzf/shell/key-bindings.zsh
 eval "$(starship init zsh)"
 eval "$(zoxide init zsh)"
 
+[[ -f "$ZDOTDIR/agent.local.zsh" ]] && source "$ZDOTDIR/agent.local.zsh"
 [[ -f "$ZDOTDIR/.zshrc.local" ]] && source "$ZDOTDIR/.zshrc.local"
 [[ -f "$ZDOTDIR/aliases.local" ]] && source "$ZDOTDIR/aliases.local"
 

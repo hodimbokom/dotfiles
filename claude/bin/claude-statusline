@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 command -v jq >/dev/null || exit 0
-input="$(cat)"
-
 dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-usage"
+umask 077
 mkdir -p "$dir"
 
-eval "$(printf '%s' "$input" | jq -r '
-  def n: if . == null then "" else (tonumber | floor | tostring) end;
-  def t: if . == null then "" else tostring end;
-  "ctx=\(.context_window.used_percentage | n)",
-  "h5=\(.rate_limits.five_hour.used_percentage | n)",
-  "d7=\(.rate_limits.seven_day.used_percentage | n)",
-  "h5r=\(.rate_limits.five_hour.resets_at | t)",
-  "d7r=\(.rate_limits.seven_day.resets_at | t)"
-' 2>/dev/null)" || true
+IFS='|' read -r ctx h5 d7 h5r d7r <<EOF
+$(jq -r '
+  def n: (try tonumber catch null) |
+    if . == null or . < 0 or . > 999999999999999 then "" else floor | tostring end;
+  [
+    (.context_window.used_percentage | n),
+    (.rate_limits.five_hour.used_percentage | n),
+    (.rate_limits.seven_day.used_percentage | n),
+    (.rate_limits.five_hour.resets_at | n),
+    (.rate_limits.seven_day.resets_at | n)
+  ] | join("|")
+' 2>/dev/null)
+EOF
 
 if [ "$h5" = 0 ] && [ -n "$d7" ] && [ "$d7" != 0 ]; then
   h5=; h5r=
@@ -25,30 +28,38 @@ fi
 limits="$dir/limits"
 old_h5= old_d7= old_h5r= old_d7r=
 if [ -f "$limits" ]; then
-  eval "$(grep -E '^(h5|d7|h5r|d7r)=' "$limits" 2>/dev/null | sed -e 's/^h5r=/old_h5r=/' -e 's/^d7r=/old_d7r=/' -e 's/^h5=/old_h5=/' -e 's/^d7=/old_d7=/')"
+  while IFS='=' read -r key value; do
+    [[ "$value" =~ ^[0-9]{1,15}$ ]] || continue
+    case "$key" in
+      h5) old_h5="$value" ;;
+      d7) old_d7="$value" ;;
+      h5r) old_h5r="$value" ;;
+      d7r) old_d7r="$value" ;;
+    esac
+  done < "$limits"
 fi
 
 pick() {
   local new="$1" newr="$2" old="$3" oldr="$4"
   if [ -z "$new" ]; then
-    printf '%s %s' "$old" "$oldr"
+    printf '%s|%s' "$old" "$oldr"
     return
   fi
   if [ -z "$old" ] || [ -z "$oldr" ] || [ "${newr:-0}" -gt "${oldr:-0}" ] 2>/dev/null; then
-    printf '%s %s' "$new" "$newr"
+    printf '%s|%s' "$new" "$newr"
     return
   fi
   if [ "$newr" = "$oldr" ] && [ "$new" -ge "${old:-0}" ] 2>/dev/null; then
-    printf '%s %s' "$new" "$newr"
+    printf '%s|%s' "$new" "$newr"
     return
   fi
-  printf '%s %s' "$old" "$oldr"
+  printf '%s|%s' "$old" "$oldr"
 }
 
-read old_h5 old_h5r <<EOF
+IFS='|' read -r old_h5 old_h5r <<EOF
 $(pick "$h5" "$h5r" "$old_h5" "$old_h5r")
 EOF
-read old_d7 old_d7r <<EOF
+IFS='|' read -r old_d7 old_d7r <<EOF
 $(pick "$d7" "$d7r" "$old_d7" "$old_d7r")
 EOF
 

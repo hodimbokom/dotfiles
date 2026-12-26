@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dry_run=0
+if [[ ${1:-} == --dry-run ]]; then dry_run=1; shift; fi
+usage() { echo 'Usage: dots [--dry-run] [codex|claude|none]'; }
+if (( $# > 1 )); then usage >&2; exit 2; fi
+name="${1:-codex}"
+case "$name" in
+  codex|claude) agent="$name" ;;
+  none) agent="" ;;
+  -h|--help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+dir="$HOME/.config"
+if (( dry_run )); then
+  echo "Would open dotfiles:$name in $dir"
+  exit 0
+fi
+if tmux has-session -t '=dotfiles' 2>/dev/null; then
+  win="$(tmux list-windows -t '=dotfiles' -F '#{window_id} #{window_name}' |
+    awk -v name="$name" '$2 == name && NF == 2 { print $1; exit }')"
+  create=(new-window -t 'dotfiles:')
+else
+  win=""
+  create=(new-session -s dotfiles)
+fi
+if [[ -z "$win" ]]; then
+  if [[ -n "$agent" ]] && ! command -v "$agent" >/dev/null; then
+    echo "dots: $agent not found in PATH" >&2
+    exit 1
+  fi
+  win="$(tmux "${create[@]}" -d -n "$name" -c "$dir" -P -F '#{window_id}')"
+  "$dir/bin/tmux-layout" "$win" "$dir" "$agent"
+fi
+tmux select-window -t "$win"
+if [[ -n ${TMUX:-} ]]; then
+  exec tmux switch-client -t '=dotfiles'
+fi
+exec tmux attach-session -t '=dotfiles'

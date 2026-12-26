@@ -81,7 +81,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.config/bin/cctask-claude-state idle"
+            "command": "~/.config/bin/tmux-agent-state idle"
           }
         ]
       }
@@ -91,7 +91,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.config/bin/cctask-claude-state running"
+            "command": "~/.config/bin/tmux-agent-state running"
           }
         ]
       }
@@ -101,7 +101,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.config/bin/cctask-claude-state running",
+            "command": "~/.config/bin/tmux-agent-state running",
             "async": true
           }
         ]
@@ -113,7 +113,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.config/bin/cctask-claude-state wait"
+            "command": "~/.config/bin/tmux-agent-state wait"
           }
         ]
       },
@@ -122,7 +122,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.config/bin/cctask-claude-state idle"
+            "command": "~/.config/bin/tmux-agent-state idle"
           }
         ]
       }
@@ -132,7 +132,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.config/bin/cctask-claude-state done"
+            "command": "~/.config/bin/tmux-agent-state done"
           }
         ]
       }
@@ -142,7 +142,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.config/bin/cctask-claude-state end"
+            "command": "~/.config/bin/tmux-agent-state end"
           }
         ]
       }
@@ -150,7 +150,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "~/.config/bin/claude-statusline",
+    "command": "~/.config/claude/bin/claude-statusline",
     "refreshInterval": 15
   },
   "enabledPlugins": {

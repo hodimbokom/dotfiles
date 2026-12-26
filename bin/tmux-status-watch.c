@@ -38,7 +38,7 @@ static void kb_up(void)
   if (!strcmp(cur, prev_kb))
     return;
   strcpy(prev_kb, cur);
-  snprintf(cmd, sizeof(cmd), "tmux set-option -g @cctask_kb %s", cur);
+  snprintf(cmd, sizeof(cmd), "tmux set-option -g @status_kb %s", cur);
   system(cmd);
 }
 

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Set up an empty window. Module callers pass an optional agent command.
+set -euo pipefail
+dir="${2:-$PWD}"
+if [ -n "${1:-}" ]; then
+  win="$1"
+else
+  win="$(tmux new-window -c "$dir" -P -F '#{window_id}')"
+fi
+editor="$(tmux list-panes -t "$win" -F '#{pane_id}')"
+[[ "$editor" =~ ^%[0-9]+$ ]] || { echo "Expected one pane in $win" >&2; exit 1; }
+tmux set-option -p -t "$editor" @pane_role editor
+tmux send-keys -t "$editor" 'nvim .' C-m
+if [ -n "${3:-}" ]; then
+  agent="$(tmux split-window -h -l 50% -t "$editor" -c "$dir" -P -F '#{pane_id}')"
+  tmux set-option -p -t "$agent" @pane_role agent
+  tmux send-keys -t "$agent" -l "$3"
+  tmux send-keys -t "$agent" C-m
+fi
+shell="$(tmux split-window -v -l 30% -t "$editor" -c "$dir" -P -F '#{pane_id}')"
+tmux set-option -p -t "$shell" @pane_role shell
+tmux select-pane -t "$editor"

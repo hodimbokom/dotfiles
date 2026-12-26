@@ -123,15 +123,15 @@ gh_chip() {
   fi
 }
 
-git_up() { active && set_if @cctask_git "$(git_chip "$path")"; }
-sys_up() { active && set_if @cctask_sys "$(sys_chip "$path" "$client" "$pid" "$wid")"; }
-clock_up() { set_if @cctask_clock "$(clock_chip)"; }
-gh_up() { set_if @cctask_gh "$(gh_chip)"; }
+git_up() { active && set_if @status_git "$(git_chip "$path")"; }
+sys_up() { active && set_if @status_sys "$(sys_chip "$path" "$client" "$pid" "$wid")"; }
+clock_up() { set_if @status_clock "$(clock_chip)"; }
+gh_up() { set_if @status_gh "$(gh_chip)"; }
 
 pane() {
   active || return
-  set_if @cctask_git "$(git_chip "$path")"
-  set_if @cctask_sys "$(sys_chip "$path" "$client" "$pid" "$wid")"
+  set_if @status_git "$(git_chip "$path")"
+  set_if @status_sys "$(sys_chip "$path" "$client" "$pid" "$wid")"
   gh_up
 }
 

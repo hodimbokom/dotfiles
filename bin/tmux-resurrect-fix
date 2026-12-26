@@ -1,146 +1,89 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 
-tag_window() {
-  local win="$1" pane cmd
-  while IFS=' ' read -r pane cmd; do
-    case "$cmd" in
-      nvim) tmux set-option -p -t "$pane" @cctask_role editor ;;
-      # claude sometimes reports its pane_current_command as a version string, not "claude".
-      claude|[0-9]*.[0-9]*) tmux set-option -p -t "$pane" @cctask_role claude ;;
-    esac
-  done < <(tmux list-panes -t "$win" -F '#{pane_id} #{pane_current_command}')
-  tmux list-panes -t "$win" -F '#{pane_id} #{@cctask_role}' \
-    | awk '$2 == "" { print $1 }' \
-    | while read -r pane; do tmux set-option -p -t "$pane" @cctask_role shell; done
-}
-
-find_window() {
-  tmux list-windows -t "=$1" -F '#{window_id} #{window_name}' 2>/dev/null \
-    | awk -v want="$2" '{ id = $1; sub(/^[^ ]+ /, ""); if ($0 == want) { print id; exit } }'
-}
+action="${1:-}"
+snapshot="${2:-}"
+case "$action" in
+  save|restore) [ -f "$snapshot" ] || exit 0 ;;
+  *) echo 'Usage: tmux-resurrect-fix save|restore snapshot' >&2; exit 2 ;;
+esac
 
 save() {
-  local file="${1:-}" tmp
-  [ -n "$file" ] && [ -f "$file" ] || return 0
-  tmp="$file.tmp"
-  awk '
-    BEGIN { FS = OFS = "\t" }
-    {
-      rec[++n] = $0
-      kind[n] = $1
-      sess[n] = $2
-      widx[n] = $3
-      if ($1 == "window") {
-        name = $4
-        sub(/^:/, "", name)
-        if ($2 == "_cctask_hidden" && name ~ /^.+::.+::(editor|claude|shell)$/)
-          keep[$3] = 1
-        if ($2 != "0" && $2 != "_cctask_hidden" && first == "")
-          first = $2
+  {
+    tmux -u list-panes -a -F $'role\t#{session_name}\t#{window_index}\t#{pane_index}\t#{?@pane_role,#{@pane_role},#{@cctask_role}}'
+    tmux -u list-windows -a -F $'window\t#{session_name}\t#{window_index}\t#{window_id}\t#{?@editor_hidden,#{@editor_hidden},#{@cctask_editor_hidden}}\t#{?@agent_hidden,#{@agent_hidden},#{@cctask_claude_hidden}}\t#{?@shell_hidden,#{@shell_hidden},#{@cctask_shell_hidden}}'
+  } | awk '
+    BEGIN {
+      FS = OFS = "\t"
+      roles[5] = "editor"; roles[6] = "agent"; roles[7] = "shell"
+    }
+    $1 == "role" {
+      if ($5 == "claude") $5 = "agent"
+      if ($5 ~ /^(editor|agent|shell)$/) print
+    }
+    $1 == "window" && $2 ~ /^_(panes|cctask)_hidden$/ { parked[$4] = $2 OFS $3; next }
+    $1 == "window" && !seen[$4]++ {
+      for (i = 5; i <= 7; i++) {
+        if ($i == "") continue
+        owner[++n] = $2 OFS $3
+        role[n] = roles[i]
+        source[n] = $i
       }
     }
     END {
-      for (i = 1; i <= n; i++) {
-        if (kind[i] == "pane" || kind[i] == "window") {
-          if (sess[i] == "0") continue
-          if (sess[i] == "_cctask_hidden" && !(widx[i] in keep)) continue
-        }
-        if (kind[i] == "state") {
-          split(rec[i], s, "\t")
-          if (s[2] == "0" && first != "") s[2] = first
-          if (s[3] == "0" && first != "") s[3] = first
-          print s[1], s[2], s[3]
-          continue
-        }
-        print rec[i]
-      }
+      for (i = 1; i <= n; i++)
+        if (source[i] in parked) print "parked", owner[i], role[i], parked[source[i]]
     }
-  ' "$file" > "$tmp"
-  if grep -q '^pane' "$tmp"; then
-    mv "$tmp" "$file"
-  else
-    rm -f "$tmp"
-  fi
-}
-
-unpark() {
-  tmux has-session -t=_cctask_hidden 2>/dev/null || return 0
-  tmux list-windows -t =_cctask_hidden -F '#{window_id} #{window_name}' 2>/dev/null \
-    | while read -r hid name; do
-        case "$name" in
-          *::*::*) ;;
-          *) tmux kill-window -t "$hid" 2>/dev/null || true; continue ;;
-        esac
-        sess="${name%%::*}"
-        role="${name##*::}"
-        wname="${name#*::}"
-        wname="${wname%::*}"
-        case "$role" in
-          editor|claude|shell) ;;
-          *) tmux kill-window -t "$hid" 2>/dev/null || true; continue ;;
-        esac
-        target="$(find_window "$sess" "$wname")"
-        if [ -z "$target" ]; then
-          tmux kill-window -t "$hid" 2>/dev/null || true
-          continue
-        fi
-        case "$role" in
-          editor) order=1 ;;
-          claude) order=2 ;;
-          shell) order=3 ;;
-          *) order=9 ;;
-        esac
-        printf '%s %s %s %s\n' "$order" "$target" "$role" "$hid"
-      done \
-    | sort \
-    | while read -r order target role hid; do
-        tmux set-option -w -t "$target" "@cctask_${role}_hidden" "$hid"
-        ~/.config/bin/tmux-pane "$target" "$role" || true
-      done
-  tmux has-session -t=_cctask_hidden 2>/dev/null && tmux kill-session -t=_cctask_hidden || true
-}
-
-unzoom() {
-  tmux list-windows -a -F '#{window_id} #{window_zoomed_flag}' 2>/dev/null \
-    | awk '$2 == 1 { print $1 }' \
-    | while read -r wid; do
-        tmux resize-pane -t "$wid" -Z || true
-      done
-}
-
-drop_unnamed() {
-  local name
-  name="$(tmux display-message -t '=0' -p '#{session_name}' 2>/dev/null || true)"
-  [ "$name" = "0" ] || return 0
-  [ "$(tmux list-sessions 2>/dev/null | grep -c . || true)" -gt 1 ] || return 0
-  tmux switch-client -n 2>/dev/null || true
-  tmux kill-session -t '=0' 2>/dev/null || true
-}
-
-retag_all() {
-  tmux list-windows -a -F '#{window_id}' 2>/dev/null \
-    | while read -r wid; do tag_window "$wid"; done
+  ' >> "$snapshot"
 }
 
 restore() {
-  tmux list-windows -a -F '#{session_name} #{window_id}' 2>/dev/null \
-    | while read -r sess wid; do
-        [ "$sess" = "_cctask_hidden" ] && continue
-        tag_window "$wid"
-      done
-  unpark
-  drop_unnamed
-  unzoom
-  # Restored processes start after this hook runs, so retag once they are up.
-  ( sleep 15; retag_all ) >/dev/null 2>&1 &
+  local kind session window field value index target hidden storage name role entry
+  local pending=()
+  while IFS=$'\t' read -r kind session window field value index; do
+    case "$kind" in
+      role)
+        [[ "$window" =~ ^[0-9]+$ && "$field" =~ ^[0-9]+$ ]] || continue
+        case "$value" in editor|agent|shell) ;; *) continue ;; esac
+        tmux set-option -p -t "=$session:$window.$field" @pane_role "$value" 2>/dev/null || true
+        ;;
+      parked)
+        [[ "$window" =~ ^[0-9]+$ && "$index" =~ ^[0-9]+$ ]] || continue
+        case "$field" in editor|agent|shell) ;; *) continue ;; esac
+        case "$value" in _panes_hidden|_cctask_hidden) ;; *) continue ;; esac
+        target="$(tmux display-message -p -t "=$session:$window" '#{window_id}' 2>/dev/null)" || continue
+        hidden="$(tmux display-message -p -t "=$value:$index" '#{window_id}' 2>/dev/null)" || continue
+        [[ "$target" =~ ^@[0-9]+$ && "$hidden" =~ ^@[0-9]+$ && "$target" != "$hidden" ]] || continue
+        pending+=("$field $target $hidden")
+        ;;
+    esac
+  done < "$snapshot"
+
+  # Older snapshots encoded ownership in the name. Recover only unique matches.
+  for storage in _panes_hidden _cctask_hidden; do
+    while IFS=$'\t' read -r hidden name; do
+      [[ "$name" == *::*::* ]] || continue
+      [[ " ${pending[*]:-} " != *" $hidden "* ]] || continue
+      session="${name%%::*}"
+      role="${name##*::}"
+      name="${name#*::}"
+      name="${name%::*}"
+      case "$role" in claude) role=agent ;; editor|agent|shell) ;; *) continue ;; esac
+      target="$(tmux -u list-windows -t "=$session" -F $'#{window_id}\t#{window_name}' 2>/dev/null |
+        WANT="$name" awk -F '\t' '$2 == ENVIRON["WANT"] { id = $1; count++ } END { if (count == 1) print id }')" || continue
+      [ -n "$target" ] && pending+=("$role $target $hidden")
+    done < <(tmux -u list-windows -t "=$storage" -F $'#{window_id}\t#{window_name}' 2>/dev/null || true)
+  done
+
+  # Resolve all window IDs before joins renumber the parking session.
+  for role in editor agent shell; do
+    for entry in "${pending[@]:-}"; do
+      read -r kind target hidden <<< "$entry"
+      [ "$kind" = "$role" ] || continue
+      tmux set-option -w -t "$target" "@${role}_hidden" "$hidden"
+      "$HOME/.config/bin/tmux-pane" "$target" "$role" || true
+    done
+  done
 }
 
-case "${1:-restore}" in
-  save) save "${2:-}" ;;
-  restore) restore ;;
-  *)
-    echo "tmux-resurrect-fix: save|restore" >&2
-    exit 1
-    ;;
-esac
+"$action"

@@ -4,22 +4,40 @@ set -euo pipefail
 win="${1:-$(tmux display-message -p '#{window_id}')}"
 role="${2:-shell}"
 case "$role" in
-  shell|editor|claude) ;;
-  *) tmux display-message "tmux-pane: shell, editor or claude"; exit 1 ;;
+  shell|editor|agent) ;;
+  *) tmux display-message "tmux-pane: shell, editor or agent"; exit 1 ;;
 esac
 
-opt="@cctask_${role}_hidden"
-hidden="$(tmux show-options -wv -t "$win" "$opt" 2>/dev/null || true)"
+opt="@${role}_hidden"
+hidden_opt="$opt"
+hidden="$(tmux show-options -wqv -t "$win" "$opt")"
+if [ -z "$hidden" ]; then
+  legacy_role="$role"
+  if [ "$role" = agent ]; then legacy_role=claude; fi
+  hidden_opt="@cctask_${legacy_role}_hidden"
+  hidden="$(tmux show-options -wqv -t "$win" "$hidden_opt")"
+fi
 
 pane() {
-  tmux list-panes -t "$win" -F '#{pane_id} #{@cctask_role}' | awk -v r="$1" '$2 == r { print $1; exit }'
+  tmux list-panes -t "$win" -F '#{pane_id} #{@pane_role} #{@cctask_role}' |
+    awk -v role="$1" 'NF == 2 && $2 == "claude" { $2 = "agent" } $2 == role { print $1; exit }'
 }
 
 layout_pane() {
   case "$1" in
-    shell) tmux list-panes -t "$win" -F '#{pane_id} #{pane_at_top} #{pane_at_bottom} #{pane_at_left}' | awk '$2==0 && $3==1 && $4==1 {print $1; exit}' ;;
-    editor) tmux list-panes -t "$win" -F '#{pane_id} #{pane_at_left} #{pane_at_right} #{pane_at_top}' | awk '$2==1 && $3==0 && $4==1 {print $1; exit}' ;;
-    claude) tmux list-panes -t "$win" -F '#{pane_id} #{pane_at_top} #{pane_at_right}' | awk '$2==1 && $3==1 {print $1; exit}' ;;
+    shell) tmux list-panes -t "$win" -F '#{pane_id} #{pane_at_top} #{pane_at_bottom} #{pane_at_left} #{@pane_role}' | awk 'NF==4 && $2==0 && $3==1 && $4==1 {print $1; exit}' ;;
+    editor)
+      tmux list-panes -t "$win" -F '#{pane_id} #{pane_current_command} #{pane_at_left} #{pane_at_right} #{pane_at_top} #{@pane_role}' |
+        awk 'NF == 5 && $2 == "nvim" { print $1; found = 1; exit }
+             NF == 5 && !fallback && $3 == 1 && $4 == 0 && $5 == 1 { fallback = $1 }
+             END { if (!found && fallback) print fallback }'
+      ;;
+    agent)
+      local pattern
+      pattern="$(tmux show-options -gqv @agent_process_pattern)"
+      tmux list-panes -t "$win" -F '#{pane_id} #{pane_current_command} #{@pane_role}' |
+        awk -v pattern="$pattern" 'NF==2 && ($2=="codex" || $2=="claude" || (pattern!="" && $2 ~ pattern)) {print $1; exit}'
+      ;;
   esac
 }
 
@@ -30,36 +48,44 @@ find_pane() {
   layout_pane "$1"
 }
 
+only_pane() {
+  local p
+  p="$(tmux list-panes -t "$win" -F '#{pane_id}')"
+  if [[ "$p" =~ ^%[0-9]+$ ]]; then echo "$p"; fi
+}
+
 if [ -n "$hidden" ]; then
+  restored="$(tmux list-panes -t "$hidden" -F '#{pane_id}' 2>/dev/null || true)"
+  if ! [[ "$restored" =~ ^%[0-9]+$ ]]; then
+    tmux set-option -wu -t "$win" "$hidden_opt"
+    tmux display-message "hidden pane no longer available"
+    exit 1
+  fi
   case "$role" in
     shell)
-      target="$(pane editor)"
-      [ -n "$target" ] || target="$(find_pane claude)"
-      [ -n "$target" ] || { tmux display-message "no pane to restore shell into"; exit 1; }
-      tmux join-pane -v -l 30% -s "$hidden" -t "$target"
+      split=(-v -l 30%)
+      target="$(find_pane editor)"
+      [ -n "$target" ] || target="$(find_pane agent)"
       ;;
     editor)
-      target="$(pane shell)"
-      if [ -n "$target" ]; then
-        tmux join-pane -v -b -l 70% -s "$hidden" -t "$target"
-      else
-        target="$(find_pane claude)"
-        [ -n "$target" ] || { tmux display-message "no pane to restore editor into"; exit 1; }
-        tmux join-pane -h -b -f -l 50% -s "$hidden" -t "$target"
+      split=(-v -b -l 70%)
+      target="$(find_pane shell)"
+      if [ -z "$target" ]; then
+        target="$(find_pane agent)"
+        if [ -n "$target" ]; then split=(-h -b -f -l 50%); fi
       fi
       ;;
-    claude)
-      target="$(pane editor)"
-      [ -n "$target" ] || target="$(pane shell)"
-      [ -n "$target" ] || { tmux display-message "no pane to restore claude into"; exit 1; }
-      tmux join-pane -h -f -l 50% -s "$hidden" -t "$target"
+    agent)
+      split=(-h -f -l 50%)
+      target="$(find_pane editor)"
+      [ -n "$target" ] || target="$(find_pane shell)"
       ;;
   esac
-  tmux set-option -wu -t "$win" "$opt"
-  new="$(find_pane "$role")"
-  [ -n "$new" ] && tmux set-option -p -t "$new" @cctask_role "$role"
-  n="$(tmux list-windows -t =_cctask_hidden -F 'x' 2>/dev/null | grep -c . || true)"
-  [ "${n:-0}" -eq 0 ] && tmux kill-session -t=_cctask_hidden 2>/dev/null || true
+  [ -n "$target" ] || target="$(only_pane)"
+  [ -n "$target" ] || { tmux display-message "no pane to restore $role into"; exit 1; }
+  tmux join-pane "${split[@]}" -s "$hidden" -t "$target"
+  tmux set-option -wu -t "$win" "$hidden_opt"
+  tmux set-option -p -t "$restored" @pane_role "$role"
   exit 0
 fi
 
@@ -71,11 +97,10 @@ if [ "$count" -le 1 ]; then
   exit 1
 fi
 
-tmux has-session -t=_cctask_hidden 2>/dev/null || tmux new-session -d -s _cctask_hidden -n _dummy
-hid="$(tmux break-pane -d -P -F '#{window_id}' -s "$cur")"
-tmux move-window -d -s "$hid" -t =_cctask_hidden:
-tmux kill-window -t =_cctask_hidden:_dummy 2>/dev/null || true
-sess="$(tmux display-message -t "$win" -p '#{session_name}')"
-wname="$(tmux display-message -t "$win" -p '#{window_name}')"
-tmux rename-window -t "$hid" "${sess}::${wname}::${role}"
+dummy=
+if ! tmux has-session -t =_panes_hidden 2>/dev/null; then
+  dummy="$(tmux new-session -d -s _panes_hidden -n _dummy -P -F '#{window_id}' 'sleep 10')"
+fi
+hid="$(tmux break-pane -d -P -F '#{window_id}' -s "$cur" -t =_panes_hidden: -n "$role")"
+[ -z "$dummy" ] || tmux kill-window -t "$dummy" 2>/dev/null || true
 tmux set-option -w -t "$win" "$opt" "$hid"

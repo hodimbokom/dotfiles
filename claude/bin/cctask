@@ -98,16 +98,7 @@ while [ $# -gt 0 ]; do
 done
 
 start_window() {
-  local window="$1" dir="$2" claude_cmd="${3:-claude}" editor claude_pane shell_pane
-  editor="$(tmux list-panes -t "$window" -F '#{pane_id}' | head -1)"
-  tmux set-option -p -t "$editor" @cctask_role editor
-  tmux send-keys -t "$editor" 'nvim .' C-m
-  claude_pane="$(tmux split-window -h -l 50% -t "$editor" -c "$dir" -P -F '#{pane_id}')"
-  tmux set-option -p -t "$claude_pane" @cctask_role claude
-  tmux send-keys -t "$claude_pane" "$claude_cmd" C-m
-  shell_pane="$(tmux split-window -v -l 30% -t "$editor" -c "$dir" -P -F '#{pane_id}')"
-  tmux set-option -p -t "$shell_pane" @cctask_role shell
-  tmux select-pane -t "$editor"
+  "$HOME/.config/bin/tmux-layout" "$1" "$2" "${3:-claude}"
 }
 
 find_window() {
@@ -189,18 +180,10 @@ if [ "$action" = main ]; then
 fi
 
 if [ "$action" = dots ]; then
-  command -v tmux >/dev/null || die "tmux not found"
-  dir="${HOME}/.config"
-  [ -d "$dir" ] || die "$dir not found"
-  echo "session: dotfiles"
-  echo "dir:     $dir"
-  echo
-  if [ "$dry_run" -eq 1 ]; then
-    echo "would ensure tmux session 'dotfiles' in $dir"
-    exit 0
+  if (( dry_run )); then
+    exec "$HOME/.config/bin/dots" --dry-run claude
   fi
-  attach_window dotfiles main "$dir"
-  exit 0
+  exec "$HOME/.config/bin/dots" claude
 fi
 
 [ -n "$task" ] || { usage >&2; exit 2; }
@@ -280,31 +263,21 @@ fi
 if [ -d "$worktree_dir" ]; then
   ensure_node_modules "$worktree_dir"
   if [ "$dry_run" -eq 0 ] && [ -f "$worktree_dir/.worktreeinclude" ]; then
-    echo
-    echo "==> this repo has a .worktreeinclude; copying the files it lists"
+    echo "==> copying ignored files listed in .worktreeinclude"
     while IFS= read -r entry || [ -n "$entry" ]; do
-      case "$entry" in ""|\#*) continue ;; esac
-      if [ -e "$main_root/$entry" ] && [ ! -e "$worktree_dir/$entry" ]; then
-        mkdir -p "$(dirname "$worktree_dir/$entry")"
-        cp -R "$main_root/$entry" "$worktree_dir/$entry"
-        echo "    copied $entry"
-      fi
+      case "$entry" in ""|\#*|/*) continue ;; esac
+      case "/$entry/" in */../*|*/.git/*) continue ;; esac
+      source_file="$main_root/$entry"
+      target_file="$worktree_dir/$entry"
+      [ -f "$source_file" ] && [ ! -L "$source_file" ] || continue
+      [ ! -e "$target_file" ] && [ ! -L "$target_file" ] || continue
+      source_dir="$(cd "$(dirname "$source_file")" && pwd -P)"
+      [[ "$source_dir/" == "$main_root/"* ]] || continue
+      git -C "$worktree_dir" check-ignore -q -- "$entry" 2>/dev/null || continue
+      mkdir -p "$(dirname "$target_file")"
+      (umask 077; cp -n "$source_file" "$target_file")
+      echo "    copied $entry"
     done < "$worktree_dir/.worktreeinclude"
-  fi
-  if [ "$dry_run" -eq 0 ]; then
-    env_files="$(find "$main_root" -name '.env' -not -path '*/node_modules/*' 2>/dev/null)"
-    if [ -n "$env_files" ]; then
-      echo
-      echo "==> copying .env files from the main checkout"
-      while IFS= read -r envfile; do
-        rel="${envfile#"$main_root"/}"
-        if [ ! -e "$worktree_dir/$rel" ]; then
-          mkdir -p "$(dirname "$worktree_dir/$rel")"
-          cp "$envfile" "$worktree_dir/$rel"
-          echo "    copied $rel"
-        fi
-      done <<< "$env_files"
-    fi
   fi
 fi
 
