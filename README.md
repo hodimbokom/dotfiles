@@ -43,6 +43,8 @@ Claude-specific commands live in `claude/bin`. Enabling Claude creates the ignor
 
 Run `dots` or `dots codex` to open or reuse the `base` window of the `dotfiles` session in `~/.config`. Neovim sits above a shell on the left, with Codex in the right half. Use `dots claude` for Claude Code or `dots none` for just Neovim and a shell. Each mode reuses its own window. The selected CLI must be on PATH. No bootstrap module is required.
 
+Run `projects codex` to open the `projects` session with one window per project, a shell on the left and Codex on the right. Keep your list in `~/.local/state/dotfiles/projects.tsv` with mode `600`, one window name, tab and absolute directory per line. Preview with `projects --dry-run codex`.
+
 Start tmux and run `tmux-layout` to open a new window with Neovim above a shell. A module can pass an empty window ID, its working directory, and an optional agent command to the same layout helper. The optional agent occupies the right half. Agent hooks call `tmux-agent-state` with `idle`, `running`, `wait`, `done`, or `end`.
 
 The tmux prefix is **Ctrl+a**. Use the following keys after the prefix.

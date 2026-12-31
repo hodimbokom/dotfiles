@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() { echo 'Usage: projects [--dry-run] [codex]'; }
+fail() { printf 'projects: %s\n' "$*" >&2; exit 1; }
+
+dry_run=0
+if [[ ${1:-} == --dry-run ]]; then dry_run=1; shift; fi
+if (( $# > 1 )); then usage >&2; exit 2; fi
+case "${1:-codex}" in
+  codex) ;;
+  -h|--help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+registry="$HOME/.local/state/dotfiles/projects.tsv"
+[[ -e "$registry" || -L "$registry" ]] ||
+  fail "Create $registry (mode 600), with one window name, tab and absolute project directory per line."
+[[ -f "$registry" && ! -L "$registry" && -O "$registry" && -r "$registry" && $(stat -f '%Lp' "$registry") == 600 ]] ||
+  fail 'The registry must be an owner-readable regular file with mode 600.'
+
+names=() dirs=()
+line=0 count=0
+while IFS= read -r row || [[ -n "$row" ]]; do
+  line=$((line + 1))
+  [[ -n "$row" ]] || continue
+  name=${row%%$'\t'*}
+  dir=${row#*$'\t'}
+  [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && "$dir" == /* && "$dir" != *$'\t'* ]] ||
+    fail "Invalid registry entry on line $line. Expected a window name, tab and absolute directory."
+  for ((i = 0; i < count; i++)); do
+    [[ ${names[i]} != "$name" ]] || fail "Duplicate window name on line $line."
+  done
+  dir=$(cd -P -- "$dir" 2>/dev/null && pwd -P) || fail "Cannot open the project directory on line $line."
+  names[count]=$name
+  dirs[count]=$dir
+  count=$((count + 1))
+done < "$registry"
+(( count > 0 )) || fail 'Add at least one project to the registry.'
+
+command -v tmux >/dev/null || fail 'tmux not found in PATH.'
+session='=projects'
+existing=''
+if tmux has-session -t "$session" 2>/dev/null; then
+  existing=$(tmux list-windows -t "$session" -F '#{window_id} #{window_name}')
+else
+  if (( dry_run )); then printf 'Would create tmux session projects.\n'; fi
+fi
+
+missing=()
+missing_count=0
+for ((i = 0; i < count; i++)); do
+  name=${names[i]}
+  win=$(awk -v name="$name" '$2 == name && NF == 2 { print $1 }' <<< "$existing")
+  if [[ -n "$win" ]]; then
+    [[ "$win" =~ ^@[0-9]+$ ]] || fail "Multiple windows already named $name."
+    pane_paths=$(tmux list-panes -t "$win" -F '#{pane_start_path}')
+    [[ $'\n'"$pane_paths"$'\n' == *$'\n'"${dirs[i]}"$'\n'* ]] || fail "Window $name is already in use by another directory."
+    if (( dry_run )); then printf 'Would reuse window %s.\n' "$name"; fi
+  else
+    missing[missing_count]=$i
+    missing_count=$((missing_count + 1))
+    if (( dry_run )); then printf 'Would create window %s with shell and Codex.\n' "$name"; fi
+  fi
+done
+
+if (( missing_count > 0 )); then
+  codex=$(type -P codex) || fail 'Codex not found in PATH.'
+fi
+if (( dry_run )); then exit 0; fi
+
+for ((i = 0; i < missing_count; i++)); do
+  index=${missing[i]}
+  name=${names[index]}
+  # tmux expands formats in -c. Escape its format introducer in literal paths.
+  dir=${dirs[index]//#/##}
+  if [[ -n "$existing" ]]; then
+    win=$(tmux new-window -d -S -t "$session:" -n "$name" -c "$dir" -P -F '#{window_id}')
+    [[ -n "$win" ]] || continue
+  else
+    win=$(tmux new-session -d -s projects -n "$name" -c "$dir" -P -F '#{window_id}')
+    existing=$win
+  fi
+  shell=$(tmux display-message -p -t "$win" '#{pane_id}')
+  if ! agent=$(tmux split-window -h -l 50% -t "$shell" -c "$dir" -P -F '#{pane_id}' /usr/bin/env "$codex"); then
+    tmux kill-window -t "$win"
+    fail "Could not split window $name."
+  fi
+  tmux set-option -p -t "$shell" @pane_role shell
+  tmux set-option -p -t "$agent" @pane_role agent
+done
+
+if [[ -n ${TMUX:-} ]]; then
+  exec tmux switch-client -t "$session"
+fi
+exec tmux attach-session -t "$session"
