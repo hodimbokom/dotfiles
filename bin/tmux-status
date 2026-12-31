@@ -99,16 +99,9 @@ EOF
 }
 
 clock_chip() {
-  local ge tw h foam twc
+  local ge
   ge="$(TZ=Asia/Tbilisi date +%H:%M)"
-  tw="$(TZ=Asia/Taipei date +%H:%M)"
-  h="$(TZ=Asia/Taipei date +%H)"
-  foam='#[fg=#232136,bg=#9ccfd8]'
-  case "$h" in
-    09|10|11|12|13|14|15|16|17) twc='#[fg=#286983,bg=#9ccfd8,bold]' ;;
-    *) twc="$foam" ;;
-  esac
-  printf '%s GE %s · %sTW %s ' "$foam" "$ge" "$twc" "$tw"
+  printf '#[fg=#232136,bg=#9ccfd8] GE %s ' "$ge"
 }
 
 gh_chip() {
