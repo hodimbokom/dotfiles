@@ -33,6 +33,7 @@ Flags can be combined. A plain rerun leaves previously enabled modules in place.
 | Flag | Effect |
 | --- | --- |
 | `--claude` | Installs Claude Code if absent, connects settings, agents, skills, and enables shell and tmux integration. |
+| `--codex` | Sets up Codex configuration, agents, and skills. Use `--codex-only` for standalone setup. See the [Codex module guide](codex/README.md). |
 | `--obsidian` | Links appearance, plugin settings and snippets into an existing vault. Put its absolute path in `obsidian/vault-path.local` first. |
 | `--dry-run` | Reports planned configuration and installation steps without applying them. |
 
@@ -40,7 +41,7 @@ Claude-specific commands live in `claude/bin`. Enabling Claude creates the ignor
 
 ## Using the terminal
 
-Run `dots` or `dots codex` to open the `dotfiles` session in `~/.config` with Neovim, a shell and Codex. Use `dots claude` for Claude Code or `dots none` for just Neovim and a shell. Each mode reuses its own window. The selected CLI must be on PATH. No bootstrap module is required.
+Run `dots` or `dots codex` to open or reuse the `base` window of the `dotfiles` session in `~/.config`. Neovim sits above a shell on the left, with Codex in the right half. Use `dots claude` for Claude Code or `dots none` for just Neovim and a shell. Each mode reuses its own window. The selected CLI must be on PATH. No bootstrap module is required.
 
 Start tmux and run `tmux-layout` to open a new window with Neovim above a shell. A module can pass an empty window ID, its working directory, and an optional agent command to the same layout helper. The optional agent occupies the right half. Agent hooks call `tmux-agent-state` with `idle`, `running`, `wait`, `done`, or `end`.
 

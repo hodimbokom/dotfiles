@@ -1,0 +1,32 @@
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+service_tier = "default"
+
+[agents]
+max_concurrent_threads_per_session = 2
+max_depth = 1
+
+[[hooks.SessionStart]]
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = '"$HOME/.config/bin/tmux-agent-state" idle'
+
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = '"$HOME/.config/bin/tmux-agent-state" running'
+
+[[hooks.PermissionRequest]]
+[[hooks.PermissionRequest.hooks]]
+type = "command"
+command = '"$HOME/.config/bin/tmux-agent-state" wait'
+
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = '"$HOME/.config/bin/tmux-agent-state" done'
+
+[[hooks.SessionEnd]]
+[[hooks.SessionEnd.hooks]]
+type = "command"
+command = '"$HOME/.config/bin/tmux-agent-state" end'

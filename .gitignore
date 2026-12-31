@@ -46,3 +46,7 @@ tmux/resurrect/
 zsh/agent.local.zsh
 zsh/.zcompdump.*
 .nvimlog
+
+# Private workspace settings and resume checkpoint
+/PROGRESS.md
+/codex/*.local

@@ -1,0 +1,9 @@
+{
+  "soft": 2,
+  "hard": 4,
+  "day": 30,
+  "month": 900,
+  "docsDays": 7,
+  "idDays": 30,
+  "networkRetries": 1
+}
