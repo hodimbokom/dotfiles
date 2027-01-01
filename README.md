@@ -41,7 +41,11 @@ Claude-specific commands live in `claude/bin`. Enabling Claude creates the ignor
 
 ## Using the terminal
 
-Run `dots` or `dots codex` to open or reuse the `base` window of the `dotfiles` session in `~/.config`. Neovim sits above a shell on the left, with Codex in the right half. Use `dots claude` for Claude Code or `dots none` for just Neovim and a shell. Each mode reuses its own window. The selected CLI must be on PATH. No bootstrap module is required.
+Run `dots` or `dots codex` to open `root` and select `dotfiles`. The launcher creates any missing `notes` and `dotfiles` windows. To restore a saved layout with tmux-resurrect, wait for the restore to finish before running `dots`.
+
+In `dotfiles`, Neovim sits above a shell on the left, with Codex on the right. In `notes`, a shell and Codex start side by side in the absolute directory from `~/.local/state/dotfiles/notes-dir` (mode `600`). This setting is required when creating `notes`. Preview with `dots --dry-run`.
+
+`dots claude` and `dots none` open only their own windows in `root`. `claude` uses Claude Code with the Neovim and shell layout. `none` opens just Neovim and a shell.
 
 Run `projects codex` to open the `projects` session with one window per project, a shell on the left and Codex on the right. Keep your list in `~/.local/state/dotfiles/projects.tsv` with mode `600`, one window name, tab and absolute directory per line. Preview with `projects --dry-run codex`.
 

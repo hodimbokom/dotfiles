@@ -4,38 +4,88 @@ set -euo pipefail
 dry_run=0
 if [[ ${1:-} == --dry-run ]]; then dry_run=1; shift; fi
 usage() { echo 'Usage: dots [--dry-run] [codex|claude|none]'; }
+fail() { printf 'dots: %s\n' "$*" >&2; exit 1; }
 if (( $# > 1 )); then usage >&2; exit 2; fi
 case "${1:-codex}" in
-  codex) name=base; agent=codex ;;
-  claude) name=claude; agent=claude ;;
-  none) name=none; agent="" ;;
+  codex) target=dotfiles; names=(notes dotfiles); agent=codex ;;
+  claude) target=claude; names=(claude); agent=claude ;;
+  none) target=none; names=(none); agent='' ;;
   -h|--help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
 
-dir="$HOME/.config"
-if (( dry_run )); then
-  echo "Would open dotfiles:$name in $dir"
-  exit 0
+repo="$HOME/.config"
+session='=root'
+existing=''
+create=(new-session -s root)
+command -v tmux >/dev/null || fail 'tmux not found in PATH.'
+if tmux has-session -t "$session" 2>/dev/null; then
+  existing=$(tmux list-windows -t "$session" -F '#{window_id} #{window_name}')
+  create=(new-window -S -t "$session:")
 fi
-if tmux has-session -t '=dotfiles' 2>/dev/null; then
-  win="$(tmux list-windows -t '=dotfiles' -F '#{window_id} #{window_name}' |
-    awk -v name="$name" '$2 == name && NF == 2 { print $1; exit }')"
-  create=(new-window -t 'dotfiles:')
-else
-  win=""
-  create=(new-session -s dotfiles)
-fi
-if [[ -z "$win" ]]; then
-  if [[ -n "$agent" ]] && ! command -v "$agent" >/dev/null; then
-    echo "dots: $agent not found in PATH" >&2
-    exit 1
+
+missing=() selected=''
+for name in "${names[@]}"; do
+  win=$(awk -v name="$name" 'NF == 2 && $2 == name { print $1 }' <<< "$existing")
+  if [[ -n "$win" ]]; then
+    [[ "$win" =~ ^@[0-9]+$ ]] || fail "Multiple windows named $name in root."
+    if [[ "$name" == "$target" ]]; then selected=$win; fi
+    if (( dry_run )); then printf 'Would reuse root:%s.\n' "$name"; fi
+    continue
   fi
-  win="$(tmux "${create[@]}" -d -n "$name" -c "$dir" -P -F '#{window_id}')"
-  "$dir/bin/tmux-layout" "$win" "$dir" "$agent"
-fi
-tmux select-window -t "$win"
+  missing+=("$name")
+  if (( dry_run )); then printf 'Would create root:%s.\n' "$name"; fi
+  if [[ "$name" == notes ]]; then
+    notes_file="$HOME/.local/state/dotfiles/notes-dir"
+    [[ -f "$notes_file" && ! -L "$notes_file" && -O "$notes_file" && -r "$notes_file" && $(stat -f '%Lp' "$notes_file") == 600 ]] ||
+      fail 'Set ~/.local/state/dotfiles/notes-dir (mode 600) to the absolute working directory for notes.'
+    notes_dir=$(<"$notes_file")
+    [[ "$notes_dir" == /* && "$notes_dir" != *[$'\t\n']* && -d "$notes_dir" ]] ||
+      fail 'The notes-dir setting must point to one existing absolute directory.'
+    codex=$(type -P codex) || fail 'codex not found in PATH.'
+  else
+    [[ -x "$repo/bin/tmux-layout" ]] || fail 'tmux-layout not found in ~/.config/bin.'
+    command -v nvim >/dev/null || fail 'nvim not found in PATH.'
+    if [[ -n "$agent" ]]; then command -v "$agent" >/dev/null || fail "$agent not found in PATH."; fi
+  fi
+done
+if (( dry_run )); then printf 'Would select root:%s.\n' "$target"; exit 0; fi
+
+created=()
+rollback() {
+  local win
+  for win in "${created[@]:-}"; do
+    if [[ -n "$win" ]]; then tmux kill-window -t "$win" || true; fi
+  done
+}
+trap rollback EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for name in "${missing[@]:-}"; do
+  [[ -n "$name" ]] || continue
+  dir=$repo
+  if [[ "$name" == notes ]]; then dir=$notes_dir; fi
+  # tmux expands formats in -c.
+  dir=${dir//#/##}
+  window=$(tmux "${create[@]}" -d -n "$name" -c "$dir" -P -F '#{window_id} #{pane_id}')
+  [[ -n "$window" ]] || fail "Window $name was opened by another command. Retry."
+  read -r win shell <<< "$window"
+  created+=("$win")
+  create=(new-window -S -t "$session:")
+
+  if [[ "$name" == notes ]]; then
+    pane=$(tmux split-window -h -l 50% -t "$shell" -c "$dir" -P -F '#{pane_id}' /usr/bin/env "$codex")
+    tmux set-option -p -t "$shell" @pane_role shell
+    tmux set-option -p -t "$pane" @pane_role agent
+  else
+    "$repo/bin/tmux-layout" "$win" "$dir" "$agent"
+  fi
+  if [[ "$name" == "$target" ]]; then selected=$win; fi
+done
+tmux select-window -t "$selected"
+trap - EXIT HUP INT TERM
 if [[ -n ${TMUX:-} ]]; then
-  exec tmux switch-client -t '=dotfiles'
+  exec tmux switch-client -t "$session"
 fi
-exec tmux attach-session -t '=dotfiles'
+exec tmux attach-session -t "$session"
