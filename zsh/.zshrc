@@ -79,6 +79,7 @@ eval "$(zoxide init zsh)"
 [[ -f "$ZDOTDIR/agent.local.zsh" ]] && source "$ZDOTDIR/agent.local.zsh"
 [[ -f "$ZDOTDIR/.zshrc.local" ]] && source "$ZDOTDIR/.zshrc.local"
 [[ -f "$ZDOTDIR/aliases.local" ]] && source "$ZDOTDIR/aliases.local"
+source "$ZDOTDIR/projects.zsh"
 
 autosuggest-tab() {
   if [[ -n ${POSTDISPLAY-} ]]; then

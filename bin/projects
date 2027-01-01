@@ -1,41 +1,88 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage() { echo 'Usage: projects [--dry-run] [codex]'; }
+usage() { printf '%s\n' 'Usage: projects [--dry-run] [codex | open NAME]'; }
 fail() { printf 'projects: %s\n' "$*" >&2; exit 1; }
+valid_name() { [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; }
+private_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && -r "$1" && $(stat -f '%Lp' "$1") == 600 ]]; }
+
+physical_dir() {
+  cd -P -- "$1" 2>/dev/null && [[ "$PWD" != *[$'\t\n']* ]] && printf '%s\n' "$PWD"
+}
+
+release() {
+  if [[ -n "$pending_window" ]]; then tmux kill-window -t "$pending_window" || true; fi
+  if [[ -n "$created_dir" ]]; then rmdir -- "$created_dir" 2>/dev/null || true; fi
+  if [[ -n "$staged" ]]; then rm -f -- "$staged"; fi
+  if [[ -n "$lock" ]]; then rmdir -- "$lock"; fi
+}
 
 dry_run=0
 if [[ ${1:-} == --dry-run ]]; then dry_run=1; shift; fi
-if (( $# > 1 )); then usage >&2; exit 2; fi
+requested=''
 case "${1:-codex}" in
-  codex) ;;
+  codex) if (( $# > 1 )); then usage >&2; exit 2; fi ;;
+  open)
+    if (( $# != 2 )); then usage >&2; exit 2; fi
+    valid_name "$2" || fail 'Use a window name with ASCII letters, digits, periods, underscores or hyphens, starting with a letter or digit.'
+    requested=$2
+    ;;
   -h|--help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
 
-registry="$HOME/.local/state/dotfiles/projects.tsv"
-[[ -e "$registry" || -L "$registry" ]] ||
-  fail "Create $registry (mode 600), with one window name, tab and absolute project directory per line."
-[[ -f "$registry" && ! -L "$registry" && -O "$registry" && -r "$registry" && $(stat -f '%Lp' "$registry") == 600 ]] ||
-  fail 'The registry must be an owner-readable regular file with mode 600.'
+state="$HOME/.local/state/dotfiles"
+registry="$state/projects.tsv"
+root_file="$state/projects-root"
+lock='' staged='' created_dir='' pending_window=''
+trap release EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [[ -n "$requested" ]] && (( ! dry_run )); then
+  [[ -d "$state" && ! -L "$state" && -O "$state" && $(stat -f '%Lp' "$state") == 700 ]] ||
+    fail "Create the private directory $state with mode 700."
+  (umask 077; mkdir -- "$state/.projects.lock") 2>/dev/null || fail 'Could not lock the project list. Retry once the other command finishes.'
+  lock="$state/.projects.lock"
+fi
 
 names=() dirs=()
-line=0 count=0
-while IFS= read -r row || [[ -n "$row" ]]; do
-  line=$((line + 1))
-  [[ -n "$row" ]] || continue
-  name=${row%%$'\t'*}
-  dir=${row#*$'\t'}
-  [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && "$dir" == /* && "$dir" != *$'\t'* ]] ||
-    fail "Invalid registry entry on line $line. Expected a window name, tab and absolute directory."
-  for ((i = 0; i < count; i++)); do
-    [[ ${names[i]} != "$name" ]] || fail "Duplicate window name on line $line."
-  done
-  dir=$(cd -P -- "$dir" 2>/dev/null && pwd -P) || fail "Cannot open the project directory on line $line."
-  names[count]=$name
-  dirs[count]=$dir
+line=0 count=0 registered=0 new_dir=''
+if [[ -e "$registry" || -L "$registry" ]]; then
+  private_file "$registry" || fail 'The registry must be an owner-readable regular file with mode 600.'
+  while IFS= read -r row || [[ -n "$row" ]]; do
+    line=$((line + 1))
+    [[ -n "$row" ]] || continue
+    name=${row%%$'\t'*}
+    dir=${row#*$'\t'}
+    valid_name "$name" && [[ "$dir" == /* && "$dir" != *$'\t'* ]] ||
+      fail "Invalid registry entry on line $line. Expected a window name, tab and absolute directory."
+    for ((i = 0; i < count; i++)); do
+      [[ ${names[i]} != "$name" ]] || fail "Duplicate window name on line $line."
+    done
+    if [[ -z "$requested" || "$name" == "$requested" ]]; then
+      dir=$(physical_dir "$dir") || fail "Cannot open the project directory on line $line as a path without tabs or newlines."
+    fi
+    if [[ "$name" == "$requested" ]]; then registered=1; fi
+    names[count]=$name
+    dirs[count]=$dir
+    count=$((count + 1))
+  done < "$registry"
+elif [[ -z "$requested" ]]; then
+  fail "Create $registry (mode 600), with one window name, tab and absolute project directory per line."
+fi
+
+if [[ -n "$requested" ]] && (( ! registered )); then
+  private_file "$root_file" || fail "Put the absolute projects directory in $root_file (mode 600)."
+  root=$(<"$root_file")
+  [[ "$root" == /* && "$root" != *[$'\t\n']* ]] || fail 'The projects root must be one absolute directory.'
+  root=$(physical_dir "$root") || fail 'Cannot open the projects root as a path without tabs or newlines.'
+  new_dir="${root%/}/$requested"
+  [[ ! -e "$new_dir" && ! -L "$new_dir" ]] || fail "The project path for $requested already exists."
+  names[count]=$requested
+  dirs[count]=$new_dir
   count=$((count + 1))
-done < "$registry"
+fi
 (( count > 0 )) || fail 'Add at least one project to the registry.'
 
 command -v tmux >/dev/null || fail 'tmux not found in PATH.'
@@ -48,14 +95,17 @@ else
 fi
 
 missing=()
-missing_count=0
+missing_count=0 selected_window=''
 for ((i = 0; i < count; i++)); do
   name=${names[i]}
-  win=$(awk -v name="$name" '$2 == name && NF == 2 { print $1 }' <<< "$existing")
+  [[ -z "$requested" || "$name" == "$requested" ]] || continue
+  win=$(awk -v name="$name" 'NF == 2 && ("x" $2) == ("x" name) { print $1 }' <<< "$existing")
   if [[ -n "$win" ]]; then
+    [[ -z "$new_dir" ]] || fail "A window named $name already exists."
     [[ "$win" =~ ^@[0-9]+$ ]] || fail "Multiple windows already named $name."
     pane_paths=$(tmux list-panes -t "$win" -F '#{pane_start_path}')
     [[ $'\n'"$pane_paths"$'\n' == *$'\n'"${dirs[i]}"$'\n'* ]] || fail "Window $name is already in use by another directory."
+    selected_window=$win
     if (( dry_run )); then printf 'Would reuse window %s.\n' "$name"; fi
   else
     missing[missing_count]=$i
@@ -67,7 +117,21 @@ done
 if (( missing_count > 0 )); then
   codex=$(type -P codex) || fail 'Codex not found in PATH.'
 fi
-if (( dry_run )); then exit 0; fi
+if (( dry_run )); then
+  if [[ -n "$new_dir" ]]; then printf 'Would create an empty directory and register %s.\n' "$requested"; fi
+  exit 0
+fi
+
+if [[ -n "$new_dir" ]]; then
+  staged=$(mktemp "$state/.projects.tsv.XXXXXXXX")
+  if [[ -s "$registry" ]]; then
+    cat -- "$registry" > "$staged"
+    if [[ -n $(tail -c 1 "$registry") ]]; then printf '\n' >> "$staged"; fi
+  fi
+  printf '%s\t%s\n' "$requested" "$new_dir" >> "$staged"
+  mkdir -- "$new_dir"
+  created_dir=$new_dir
+fi
 
 for ((i = 0; i < missing_count; i++)); do
   index=${missing[i]}
@@ -75,21 +139,34 @@ for ((i = 0; i < missing_count; i++)); do
   # tmux expands formats in -c. Escape its format introducer in literal paths.
   dir=${dirs[index]//#/##}
   if [[ -n "$existing" ]]; then
-    win=$(tmux new-window -d -S -t "$session:" -n "$name" -c "$dir" -P -F '#{window_id}')
-    [[ -n "$win" ]] || continue
+    window=$(tmux new-window -d -S -t "$session:" -n "$name" -c "$dir" -P -F '#{window_id} #{pane_id}')
+    if [[ -z "$window" ]]; then
+      [[ -z "$requested" ]] || fail "Window $name was opened by another command. Retry."
+      continue
+    fi
   else
-    win=$(tmux new-session -d -s projects -n "$name" -c "$dir" -P -F '#{window_id}')
-    existing=$win
+    window=$(tmux new-session -d -s projects -n "$name" -c "$dir" -P -F '#{window_id} #{pane_id}')
+    existing=$window
   fi
-  shell=$(tmux display-message -p -t "$win" '#{pane_id}')
-  if ! agent=$(tmux split-window -h -l 50% -t "$shell" -c "$dir" -P -F '#{pane_id}' /usr/bin/env "$codex"); then
-    tmux kill-window -t "$win"
+  read -r win shell <<< "$window"
+  pending_window=$win
+  agent=$(tmux split-window -h -l 50% -t "$shell" -c "$dir" -P -F '#{pane_id}' /usr/bin/env "$codex") ||
     fail "Could not split window $name."
-  fi
   tmux set-option -p -t "$shell" @pane_role shell
   tmux set-option -p -t "$agent" @pane_role agent
+  selected_window=$win
+  if [[ -z "$new_dir" ]]; then pending_window=''; fi
 done
 
+if [[ -n "$new_dir" ]]; then
+  mv -f -- "$staged" "$registry"
+  staged='' created_dir='' pending_window=''
+fi
+if [[ -n "$requested" ]]; then
+  tmux select-window -t "$selected_window"
+fi
+release
+trap - EXIT HUP INT TERM
 if [[ -n ${TMUX:-} ]]; then
   exec tmux switch-client -t "$session"
 fi

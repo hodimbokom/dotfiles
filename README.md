@@ -45,6 +45,8 @@ Run `dots` or `dots codex` to open or reuse the `base` window of the `dotfiles` 
 
 Run `projects codex` to open the `projects` session with one window per project, a shell on the left and Codex on the right. Keep your list in `~/.local/state/dotfiles/projects.tsv` with mode `600`, one window name, tab and absolute directory per line. Preview with `projects --dry-run codex`.
 
+In a new interactive Zsh, run `<project-name> codex` to select one project window. Keep `~/.local/state/dotfiles` at mode `700`. For a new name, the launcher creates an empty directory under the absolute path in `~/.local/state/dotfiles/projects-root` (mode `600`) and adds it to the private list. Use `projects open NAME` if the name is already a shell command, or `projects --dry-run open NAME` to preview.
+
 Start tmux and run `tmux-layout` to open a new window with Neovim above a shell. A module can pass an empty window ID, its working directory, and an optional agent command to the same layout helper. The optional agent occupies the right half. Agent hooks call `tmux-agent-state` with `idle`, `running`, `wait`, `done`, or `end`.
 
 The tmux prefix is **Ctrl+a**. Use the following keys after the prefix.
